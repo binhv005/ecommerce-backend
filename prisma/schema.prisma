@@ -1,27 +1,375 @@
 generator client {
-
   provider = "prisma-client-js"
-
 }
 
 datasource db {
-
   provider = "postgresql"
-
-  url = env("DATABASE_URL")
-
+  url      = env("DATABASE_URL")
 }
 
-// model
+enum RoleName {
+  ADMIN
+  MANAGER
+  CUSTOMER
+}
+
+enum Rate {
+  ONE_STAR
+  TWO_STAR
+  THREE_STAR
+  FOUR_STAR
+  FIVE_STAR
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  DELIVERING
+  DELIVERED
+  RETURNING
+  RETURNED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAIL
+}
+
+enum VoucherStatus {
+  EXPIRED
+  ACTIVE
+  OUT_OF_STOCK
+  DISABLED
+}
+
+enum PaymentMethod {
+  COD
+  BANKING
+  MOMO
+  ZALOPAY
+}
+
+enum ShipmentStatus {
+  PENDING
+  PICKED
+  SHIPPING
+  DELIVERED
+  RETURNED
+  FAILED
+}
+
+enum InventoryTransactionType {
+  STOCK_IN
+  STOCK_OUT
+  ADJUSTMENT
+  RETURNED
+}
+
+enum DiscountType {
+  PERCENTAGE
+  FIXED
+}
+
+enum VoucherItemStatus {
+  UNUSED
+  USED
+  EXPIRED
+}
 
 model User {
+  id           Int       @id @default(autoincrement())
+  email        String    @unique
+  passwordHash String
+  fullName     String
+  phone        String
 
+  roleId       Int
+  role         Role      @relation(fields: [roleId], references: [id])
+
+  addresses    Address[]
+  orders       Order[]
+  vouchers     VoucherItem[]
+  feedbacks    Feedback[]
+
+  inventoryTransactions InventoryTransaction[]
+
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+model Address {
+  id           Int      @id @default(autoincrement())
+
+  userId       Int
+  user         User     @relation(fields: [userId], references: [id])
+
+  receiverName String
+  phone        String
+
+  province     String
+  district     String
+  ward         String
+  detail       String
+
+  isDefault    Boolean
+
+  orders        Order[]
+
+  createdAt     DateTime @default(now())
+}
+
+model Role {
   id        Int      @id @default(autoincrement())
 
-  email     String   @unique
+  name      RoleName @unique
 
-  password  String
+  users     User[]
 
   createdAt DateTime @default(now())
+}
 
+model Category {
+  id          Int       @id @default(autoincrement())
+
+  name        String    @unique
+  description String
+
+  products    Product[]
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Product {
+  id          Int       @id @default(autoincrement())
+
+  name        String
+  sku         String    @unique
+
+  description String
+
+  image       String
+
+  price       Int
+
+  isActive    Boolean   @default(true)
+
+  categoryId  Int
+  category    Category  @relation(fields: [categoryId], references: [id])
+
+  inventories Inventory[]
+  orderItems  OrderItem[]
+  feedbacks   Feedback[]
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Warehouse {
+  id          Int       @id @default(autoincrement())
+
+  name        String
+  address     String
+
+  inventories Inventory[]
+
+  createdAt   DateTime @default(now())
+}
+
+model Inventory {
+  id            Int       @id @default(autoincrement())
+
+  warehouseId   Int
+  warehouse     Warehouse @relation(fields: [warehouseId], references: [id])
+
+  productId     Int
+  product       Product   @relation(fields: [productId], references: [id])
+
+  quantity      Int
+
+  transactions  InventoryTransaction[]
+
+  updatedAt     DateTime @updatedAt
+}
+
+model InventoryTransaction {
+  id            Int      @id @default(autoincrement())
+
+  inventoryId   Int
+  inventory     Inventory @relation(fields: [inventoryId], references: [id])
+
+  type          InventoryTransactionType
+
+  quantity      Int
+
+  reason        String
+
+  createdBy     Int
+  creator       User @relation(fields: [createdBy], references: [id])
+
+  createdAt     DateTime @default(now())
+}
+
+model Voucher {
+  id             Int      @id @default(autoincrement())
+
+  name           String
+
+  code           String   @unique
+
+  discountType   DiscountType
+
+  discountValue  Int
+
+  maxDiscount    Int
+
+  minOrder       Int
+
+  quantity       Int
+
+  usedCount      Int      @default(0)
+
+  startDate      DateTime
+
+  endDate        DateTime
+
+  voucherStatus  VoucherStatus
+
+  voucherItems   VoucherItem[]
+
+  orders         Order[]
+
+  createdAt      DateTime @default(now())
+}
+
+model VoucherItem {
+  id             Int      @id @default(autoincrement())
+
+  voucherId      Int
+  voucher        Voucher @relation(fields: [voucherId], references: [id])
+
+  userId         Int
+  user           User @relation(fields: [userId], references: [id])
+
+  usedOrderId    Int?
+  usedOrder      Order? @relation(fields: [usedOrderId], references: [id])
+
+  status         VoucherItemStatus
+
+  createdAt      DateTime @default(now())
+
+  usedAt         DateTime?
+
+  expiredAt      DateTime
+}
+
+model Order {
+  id             Int      @id @default(autoincrement())
+
+  userId         Int
+  user           User @relation(fields: [userId], references: [id])
+
+  addressId      Int
+  address        Address @relation(fields: [addressId], references: [id])
+
+  voucherId      Int?
+  voucher        Voucher? @relation(fields: [voucherId], references: [id])
+
+  subtotal       Int
+
+  shippingFee    Int
+
+  discount       Int
+
+  tax            Int
+
+  totalAmount    Int
+
+  orderStatus    OrderStatus
+
+  paymentStatus  PaymentStatus
+
+  orderItems     OrderItem[]
+
+  payment        Payment?
+
+  shipment       Shipment?
+
+  voucherItems   VoucherItem[]
+
+  createdAt      DateTime @default(now())
+
+  updatedAt      DateTime @updatedAt
+}
+
+model OrderItem {
+  id          Int @id @default(autoincrement())
+
+  orderId     Int
+  order       Order @relation(fields: [orderId], references: [id])
+
+  productId   Int
+  product     Product @relation(fields: [productId], references: [id])
+
+  price       Int
+
+  quantity    Int
+
+  subtotal    Int
+
+  feedbacks   Feedback[]
+}
+
+model Payment {
+  id              Int @id @default(autoincrement())
+
+  orderId         Int @unique
+  order           Order @relation(fields: [orderId], references: [id])
+
+  paymentMethod   PaymentMethod
+
+  paymentStatus   PaymentStatus
+
+  amount          Int
+
+  transactionId   String
+
+  paidAt          DateTime?
+}
+
+model Shipment {
+  id               Int @id @default(autoincrement())
+
+  orderId          Int @unique
+  order            Order @relation(fields: [orderId], references: [id])
+
+  carrier          String
+
+  trackingNumber   String
+
+  shipmentStatus   ShipmentStatus
+
+  shippedAt        DateTime?
+
+  deliveredAt      DateTime?
+}
+
+model Feedback {
+  id           Int @id @default(autoincrement())
+
+  userId       Int
+  user         User @relation(fields: [userId], references: [id])
+
+  orderItemId  Int
+  orderItem    OrderItem @relation(fields: [orderItemId], references: [id])
+
+  productId    Int
+  product      Product @relation(fields: [productId], references: [id])
+
+  rate         Rate
+
+  comment      String
+
+  createdAt    DateTime @default(now())
 }
